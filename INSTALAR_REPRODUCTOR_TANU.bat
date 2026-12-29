@@ -227,7 +227,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, Q
                                QToolButton, QVBoxLayout, QWidget)
 
 NOMBRE = 'Tanu reproductor de Video'
-VERSION = 6             # subirla en cada entrega: con esto el programa sabe si hay una nueva
+VERSION = 7             # subirla en cada entrega: con esto el programa sabe si hay una nueva
 URL_NUEVA = 'https://raw.githubusercontent.com/Ganonzord/natus/main/reproductor_tanu.py'
 ARCHIVO_LIKES = 'favoritas.txt'
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -1356,7 +1356,7 @@ class ReproductorWidget(QWidget):
         self.b_aud = self._boton('nota', 'Pista de audio', lambda: self._menu(self.b_aud, self._menu_audio))
         self.b_like = self._boton('corazon', 'Me gusta  (W)', self.alternar_like, 28)
         self.b_comp = self._boton('compartir', 'Compartir  (S)', self.abrir_menu_compartir)
-        self.b_ful = self._boton('completa', 'Pantalla completa  (F)', lambda: self.pantalla_completa.emit(None))
+        self.b_ful = self._boton('completa', 'Maximizar  (F)', lambda: self.mando.emit('max'))
         self.ic_like = {False: icono('corazon'), True: icono('like', ROJO)}
         self.ic_play = {True: icono('play'), False: icono('pausa')}
         self.ic_vol = {False: icono('volumen'), True: icono('mudo')}
@@ -1408,7 +1408,7 @@ class ReproductorWidget(QWidget):
             ((',',), lambda: self.paso(-1)), (('.',), lambda: self.paso(1)),
             (('W', 'L'), self.alternar_like), (('S',), self.abrir_menu_compartir), (('C',), self.capturar),
             (('Ctrl+C',), self.copiar), (('V',), self.alternar_subs), (('M',), self.silenciar),
-            (('F', 'F11', 'Return', 'Enter'), lambda: self.pantalla_completa.emit(None)), (('T',), self.alternar_tira),
+            (('F', 'F11', 'Return', 'Enter'), lambda: self.mando.emit('max')), (('T',), self.alternar_tira),
             (('Del',), self.borrar), (('Home',), lambda: self.saltar(0)), (('I',), self.alternar_datos),
             (('Ctrl+O',), self.elegir), (('Esc',), self.salir_completa),
         ):
@@ -2217,8 +2217,7 @@ class ReproductorWidget(QWidget):
         poner(self.b_pre, self.ic_play[self.pausado], 'Reproducir  (Espacio)' if self.pausado else 'Pausa  (Espacio)')
         mudo = self.mudo or not self.vol
         poner(self.b_vol, self.ic_vol[mudo], 'Activar sonido  (M)' if self.mudo else 'Silenciar  (M)')
-        poner(self.b_ful, self.ic_ful[self.full],
-              'Salir de pantalla completa  (F)' if self.full else 'Pantalla completa  (F)')
+        poner(self.b_ful, self.ic_ful[self.completa], 'Restaurar  (F)' if self.completa else 'Maximizar  (F)')
         poner(self.b_max, icono('restaurar' if self.completa else 'maximizar'),
               'Restaurar' if self.completa else 'Maximizar')
         self.b_sub.setIcon(self.ic_sub[self.subs and any(t.get('selected') for t in self._de('sub'))])
@@ -2321,8 +2320,8 @@ class ReproductorWidget(QWidget):
         self.lienzo.setCursor(Qt.BlankCursor if escondido else Qt.ArrowCursor)
 
     def salir_completa(self):
-        if self.full:
-            self.pantalla_completa.emit(False)
+        if self.completa:       # Esc tambien restaura
+            self.mando.emit('max')
 
     # ---- eventos
 
