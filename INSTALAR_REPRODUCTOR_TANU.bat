@@ -227,7 +227,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, Q
                                QToolButton, QVBoxLayout, QWidget)
 
 NOMBRE = 'Tanu reproductor de Video'
-VERSION = 5             # subirla en cada entrega: con esto el programa sabe si hay una nueva
+VERSION = 6             # subirla en cada entrega: con esto el programa sabe si hay una nueva
 URL_NUEVA = 'https://raw.githubusercontent.com/Ganonzord/natus/main/reproductor_tanu.py'
 ARCHIVO_LIKES = 'favoritas.txt'
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -2122,7 +2122,7 @@ class ReproductorWidget(QWidget):
                 return True
             if t == QEvent.MouseButtonDblClick and e.button() == Qt.LeftButton:
                 self.pausar()       # deshace la pausa del primer clic
-                self.pantalla_completa.emit(None)
+                self.mando.emit('max')      # como en VLC, pero maximiza: sin pantalla completa exclusiva
                 return True
             if t == QEvent.Wheel:
                 giro = e.angleDelta().y()
