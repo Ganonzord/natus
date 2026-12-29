@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, Q
                                QToolButton, QVBoxLayout, QWidget)
 
 NOMBRE = 'Tanu reproductor de Video'
-VERSION = 7             # subirla en cada entrega: con esto el programa sabe si hay una nueva
+VERSION = 8             # subirla en cada entrega: con esto el programa sabe si hay una nueva
 URL_NUEVA = 'https://raw.githubusercontent.com/Ganonzord/natus/main/reproductor_tanu.py'
 ARCHIVO_LIKES = 'favoritas.txt'
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -1162,7 +1162,7 @@ class ReproductorWidget(QWidget):
         self.b_aud = self._boton('nota', 'Pista de audio', lambda: self._menu(self.b_aud, self._menu_audio))
         self.b_like = self._boton('corazon', 'Me gusta  (W)', self.alternar_like, 28)
         self.b_comp = self._boton('compartir', 'Compartir  (S)', self.abrir_menu_compartir)
-        self.b_ful = self._boton('completa', 'Maximizar  (F)', lambda: self.mando.emit('max'))
+        self.b_ful = self._boton('completa', 'Pantalla completa  (F)', lambda: self.pantalla_completa.emit(None))
         self.ic_like = {False: icono('corazon'), True: icono('like', ROJO)}
         self.ic_play = {True: icono('play'), False: icono('pausa')}
         self.ic_vol = {False: icono('volumen'), True: icono('mudo')}
@@ -1214,7 +1214,7 @@ class ReproductorWidget(QWidget):
             ((',',), lambda: self.paso(-1)), (('.',), lambda: self.paso(1)),
             (('W', 'L'), self.alternar_like), (('S',), self.abrir_menu_compartir), (('C',), self.capturar),
             (('Ctrl+C',), self.copiar), (('V',), self.alternar_subs), (('M',), self.silenciar),
-            (('F', 'F11', 'Return', 'Enter'), lambda: self.mando.emit('max')), (('T',), self.alternar_tira),
+            (('F', 'F11', 'Return', 'Enter'), lambda: self.pantalla_completa.emit(None)), (('T',), self.alternar_tira),
             (('Del',), self.borrar), (('Home',), lambda: self.saltar(0)), (('I',), self.alternar_datos),
             (('Ctrl+O',), self.elegir), (('Esc',), self.salir_completa),
         ):
@@ -1904,12 +1904,7 @@ class ReproductorWidget(QWidget):
             self.previa.update()
 
     def _mirar_esquina(self, punto):
-        """Minimizar, maximizar y cerrar aparecen con el mouse en la esquina superior derecha."""
-        z = self.lienzo
-        zona = QRect(z.width() - 200, 0, 200, 90)
-        self.mandos.setVisible(zona.contains(punto))
-        if self.mandos.isVisible():
-            self.mandos.raise_()
+        self.mandos.hide()      # en pantalla completa no hay botones
 
     def eventFilter(self, w, e):
         t = e.type()
@@ -1928,7 +1923,7 @@ class ReproductorWidget(QWidget):
                 return True
             if t == QEvent.MouseButtonDblClick and e.button() == Qt.LeftButton:
                 self.pausar()       # deshace la pausa del primer clic
-                self.mando.emit('max')      # como en VLC, pero maximiza: sin pantalla completa exclusiva
+                self.pantalla_completa.emit(None)      # como en VLC
                 return True
             if t == QEvent.Wheel:
                 giro = e.angleDelta().y()
@@ -2023,7 +2018,8 @@ class ReproductorWidget(QWidget):
         poner(self.b_pre, self.ic_play[self.pausado], 'Reproducir  (Espacio)' if self.pausado else 'Pausa  (Espacio)')
         mudo = self.mudo or not self.vol
         poner(self.b_vol, self.ic_vol[mudo], 'Activar sonido  (M)' if self.mudo else 'Silenciar  (M)')
-        poner(self.b_ful, self.ic_ful[self.completa], 'Restaurar  (F)' if self.completa else 'Maximizar  (F)')
+        poner(self.b_ful, self.ic_ful[self.full],
+              'Salir de pantalla completa  (F)' if self.full else 'Pantalla completa  (F)')
         poner(self.b_max, icono('restaurar' if self.completa else 'maximizar'),
               'Restaurar' if self.completa else 'Maximizar')
         self.b_sub.setIcon(self.ic_sub[self.subs and any(t.get('selected') for t in self._de('sub'))])
@@ -2080,8 +2076,8 @@ class ReproductorWidget(QWidget):
         self._pintar_todo()
 
     def _acomodar_barra(self):
-        """Maximizada o en pantalla completa la barra se esconde, salvo con miniaturas a la vista."""
-        flota = self.completa and self.tira.isHidden()
+        """En pantalla completa no hay barra ni botones; en ventana va fija abajo."""
+        flota = self.completa
         caja = self.layout()
         caja.removeWidget(self.barra)
         if flota:
@@ -2094,8 +2090,9 @@ class ReproductorWidget(QWidget):
         self._ver_barra(not flota)
 
     def _ver_barra(self, si):
+        flota = self.completa
+        si = si and not flota
         self.barra.setVisible(si)
-        flota = self.completa and self.tira.isHidden()
         if si:
             self.barra.raise_()
             self.lienzo.setCursor(Qt.ArrowCursor)
@@ -2109,25 +2106,19 @@ class ReproductorWidget(QWidget):
         self.barra.setGeometry(0, self.height() - alto, self.width(), alto)
 
     def _mirar_mouse(self):
-        """La barra aparece solo al pasar el mouse por la parte de abajo."""
+        """En pantalla completa el puntero se esconde si el mouse esta quieto."""
         ahora = QCursor.pos()
         movio, self.mouse = ahora != self.mouse, ahora
         self.quieto = 0 if movio else self.quieto + 1
         if self.menu is not None or QApplication.activeModalWidget() is not None \
                 or self.d_vol.isSliderDown() or self.riel.mueve:
             return
-        alto = self.barra.sizeHint().height() + 30
-        abajo = QRect(0, self.height() - alto, self.width(), alto).contains(self.mapFromGlobal(ahora))
-        if abajo and movio and not self.barra.isVisible():
-            self._ver_barra(True)
-        elif not abajo and self.barra.isVisible():
-            self._ver_barra(False)
-        escondido = self.quieto >= 14 and not self.barra.isVisible()
+        escondido = self.quieto >= 14
         self.lienzo.setCursor(Qt.BlankCursor if escondido else Qt.ArrowCursor)
 
     def salir_completa(self):
-        if self.completa:       # Esc tambien restaura
-            self.mando.emit('max')
+        if self.full:
+            self.pantalla_completa.emit(False)
 
     # ---- eventos
 
@@ -2178,14 +2169,14 @@ class Ventana(QMainWindow):
         self.rep.titulo.connect(self._titulo)
         self.rep.pantalla_completa.connect(self._completa)
         self.rep.mando.connect(self._mando)
-        self.maximizada, self.ultimo_cambio = False, 0.0
+        self.cubre, self.antes, self.ultimo_cambio = False, None, 0.0
         self.ajustes = QSettings('Tanu', 'Reproductor')
         libre = self.screen().availableGeometry()
         self.resize(min(1180, libre.width() - 40), min(780, libre.height() - 60))
         if self.ajustes.value('ventana'):
             self.restoreGeometry(self.ajustes.value('ventana'))
-        if self.windowState() & Qt.WindowFullScreen:     # nunca parte en pantalla completa
-            self.setWindowState(Qt.WindowMaximized)
+        if self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen):     # parte como ventana
+            self.setWindowState(Qt.WindowNoState)
         g = self.geometry()
         dentro = libre.adjusted(0, 30, 0, 0)        # que la barra de titulo quede a la vista
         if not self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen) and not dentro.contains(g):
@@ -2204,54 +2195,76 @@ class Ventana(QMainWindow):
 
     def _completa(self, si):
         if si is None:
-            si = not self.isFullScreen()
+            si = not self.cubre
         # un cambio a la vez: Windows se enreda si llegan dos seguidos
-        if si == self.isFullScreen() or time.monotonic() - self.ultimo_cambio < .5:
+        if si == self.cubre or time.monotonic() - self.ultimo_cambio < .5:
             return
         self.ultimo_cambio = time.monotonic()
-        if si:
-            self.maximizada = self.isMaximized()
-            self.showFullScreen()
-            self._borde()           # ya mismo, antes del primer cuadro
+        self.cubre = si
+        if sys.platform == 'win32':
+            self._cubrir(si)
         else:
-            self.showNormal()
-            if self.maximizada:
-                QTimer.singleShot(60, self.showMaximized)
+            self.showFullScreen() if si else self.showNormal()
+        QTimer.singleShot(0, self._sincronizar)
+
+    def _cubrir(self, si):
+        """Pantalla completa propia: sin marco y un pixel mas alta que el monitor. Si calza justo, Windows
+        trata el OpenGL como pantalla exclusiva y la imagen se queda pegada."""
+        import ctypes
+        from ctypes import wintypes
+
+        class Lugar(ctypes.Structure):
+            _fields_ = [('largo', wintypes.UINT), ('flags', wintypes.UINT), ('mostrar', wintypes.UINT),
+                        ('minimo', wintypes.POINT), ('maximo', wintypes.POINT), ('normal', wintypes.RECT)]
+
+        class Monitor(ctypes.Structure):
+            _fields_ = [('largo', wintypes.DWORD), ('entero', wintypes.RECT), ('libre', wintypes.RECT),
+                        ('flags', wintypes.DWORD)]
+        u, h = ctypes.WinDLL('user32'), wintypes.HWND(int(self.winId()))
+        u.GetWindowLongPtrW.argtypes, u.GetWindowLongPtrW.restype = [wintypes.HWND, ctypes.c_int], ctypes.c_ssize_t
+        u.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+        u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+        u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+        u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        u.GetWindowPlacement.argtypes = u.SetWindowPlacement.argtypes = [wintypes.HWND, ctypes.c_void_p]
+        u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [wintypes.HWND, wintypes.DWORD], wintypes.HMONITOR
+        u.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.c_void_p]
+        if si:
+            lugar = Lugar(largo=ctypes.sizeof(Lugar))
+            u.GetWindowPlacement(h, ctypes.byref(lugar))
+            estilo = u.GetWindowLongPtrW(h, -16)
+            self.antes = lugar, estilo
+            monitor = Monitor(largo=ctypes.sizeof(Monitor))
+            u.GetMonitorInfoW(u.MonitorFromWindow(h, 2), ctypes.byref(monitor))
+            if estilo & 0x01000000:                 # estaba maximizada
+                u.ShowWindow(h, 9)
+            # fuera la barra de titulo, el borde de estirar y la marca de maximizada
+            u.SetWindowLongPtrW(h, -16, u.GetWindowLongPtrW(h, -16) & ~(0x00C00000 | 0x00040000 | 0x01000000))
+            m = monitor.entero
+            u.SetWindowPos(h, None, m.left, m.top, m.right - m.left, m.bottom - m.top + 1, 0x0220)
+        else:
+            lugar, estilo = self.antes
+            u.SetWindowLongPtrW(h, -16, estilo & ~0x01000000)
+            lugar.mostrar = 1                       # salir siempre a ventana normal, no a maximizada
+            u.SetWindowPlacement(h, ctypes.byref(lugar))
+            u.SetWindowPos(h, None, 0, 0, 0, 0, 0x0237)     # sin mover, solo rehacer el marco
 
     def _mando(self, cual):
         if cual == 'cerrar':
             self.close()
         elif cual == 'min':
             self.setWindowState(self.windowState() | Qt.WindowMinimized)
-        elif self.isFullScreen():
-            self.maximizada = False
-            self._completa(False)
-        elif self.isMaximized():
-            self.showNormal()
         else:
-            self.showMaximized()
+            self._completa(None)
 
     def _sincronizar(self):
-        if not self.isMinimized():
-            if self.isFullScreen():
-                self._borde()       # tambien al volver de minimizado, por cualquier camino
-            self.rep.poner_modo(self.isFullScreen() or self.isMaximized(), self.isFullScreen())
-
-    def _borde(self):
-        """Con OpenGL a pantalla completa Windows esconde los menus; un borde de 1 pixel lo evita."""
-        if sys.platform == 'win32':
-            import ctypes
-            from ctypes import wintypes
-            u, h = ctypes.WinDLL('user32'), wintypes.HWND(int(self.winId()))
-            u.GetWindowLongPtrW.argtypes, u.GetWindowLongPtrW.restype = [wintypes.HWND, ctypes.c_int], ctypes.c_ssize_t
-            u.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
-            u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
-            u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
-            estilo = u.GetWindowLongPtrW(h, -16)
-            if estilo & 0x00800000:                                   # WS_BORDER ya puesto
-                return
-            u.SetWindowLongPtrW(h, -16, estilo | 0x00800000)
-            u.SetWindowPos(h, None, 0, 0, 0, 0, 0x37)     # sin mover, solo rehacer el marco
+        if self.isMinimized():
+            return
+        if self.isMaximized() and not self.cubre:       # maximizar = pantalla completa
+            self._completa(True)
+            if not self.cubre:
+                QTimer.singleShot(600, self._sincronizar)
+        self.rep.poner_modo(self.cubre, self.cubre)
 
     def recibir(self, ruta):
         """Llego otro video desde el Explorador o desde el visor de fotos."""
@@ -2269,7 +2282,7 @@ class Ventana(QMainWindow):
 
     def closeEvent(self, e):
         r = self.rep
-        if not self.isFullScreen():
+        if not self.cubre:
             self.ajustes.setValue('ventana', self.saveGeometry())
         self.ajustes.setValue('miniaturas', r.tira_antes if r.completa else not r.tira.isHidden())
         self.ajustes.setValue('siguiente', r.auto)
