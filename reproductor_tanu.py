@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, Q
                                QToolButton, QVBoxLayout, QWidget)
 
 NOMBRE = 'Tanu reproductor de Video'
-VERSION = 4             # subirla en cada entrega: con esto el programa sabe si hay una nueva
+VERSION = 5             # subirla en cada entrega: con esto el programa sabe si hay una nueva
 URL_NUEVA = 'https://raw.githubusercontent.com/Ganonzord/natus/main/reproductor_tanu.py'
 ARCHIVO_LIKES = 'favoritas.txt'
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -2185,6 +2185,8 @@ class Ventana(QMainWindow):
         self.resize(min(1180, libre.width() - 40), min(780, libre.height() - 60))
         if self.ajustes.value('ventana'):
             self.restoreGeometry(self.ajustes.value('ventana'))
+        if self.windowState() & Qt.WindowFullScreen:     # nunca parte en pantalla completa
+            self.setWindowState(Qt.WindowMaximized)
         g = self.geometry()
         dentro = libre.adjusted(0, 30, 0, 0)        # que la barra de titulo quede a la vista
         if not self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen) and not dentro.contains(g):
@@ -2211,7 +2213,7 @@ class Ventana(QMainWindow):
         if si:
             self.maximizada = self.isMaximized()
             self.showFullScreen()
-            self._borde()
+            self._borde()           # ya mismo, antes del primer cuadro
         else:
             self.showNormal()
             if self.maximizada:
@@ -2232,6 +2234,8 @@ class Ventana(QMainWindow):
 
     def _sincronizar(self):
         if not self.isMinimized():
+            if self.isFullScreen():
+                self._borde()       # tambien al volver de minimizado, por cualquier camino
             self.rep.poner_modo(self.isFullScreen() or self.isMaximized(), self.isFullScreen())
 
     def _borde(self):
@@ -2244,7 +2248,10 @@ class Ventana(QMainWindow):
             u.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
             u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
             u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
-            u.SetWindowLongPtrW(h, -16, u.GetWindowLongPtrW(h, -16) | 0x00800000)       # WS_BORDER
+            estilo = u.GetWindowLongPtrW(h, -16)
+            if estilo & 0x00800000:                                   # WS_BORDER ya puesto
+                return
+            u.SetWindowLongPtrW(h, -16, estilo | 0x00800000)
             u.SetWindowPos(h, None, 0, 0, 0, 0, 0x37)     # sin mover, solo rehacer el marco
 
     def recibir(self, ruta):
