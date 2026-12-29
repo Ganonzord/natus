@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, Q
                                QToolButton, QVBoxLayout, QWidget)
 
 NOMBRE = 'Tanu reproductor de Video'
-VERSION = 3             # subirla en cada entrega: con esto el programa sabe si hay una nueva
+VERSION = 4             # subirla en cada entrega: con esto el programa sabe si hay una nueva
 URL_NUEVA = 'https://raw.githubusercontent.com/Ganonzord/natus/main/reproductor_tanu.py'
 ARCHIVO_LIKES = 'favoritas.txt'
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -993,6 +993,13 @@ class ReproductorWidget(QWidget):
         QScrollBar:horizontal { height: 8px; background: transparent; }
         QScrollBar::handle:horizontal { background: #5a5a5a; border-radius: 4px; min-width: 40px; }
         QScrollBar::add-line, QScrollBar::sub-line { width: 0; }
+        QDialog { background: BARRA; }
+        QDialog QPushButton { background: #484848; color: TEXTO; border: 1px solid BORDE; border-radius: 5px;
+                              padding: 5px 18px; min-width: 56px; }
+        QDialog QPushButton:hover { background: #5a5a5a; }
+        QDialog QPushButton:default { border: 1px solid TEXTO; }
+        QProgressBar { background: FONDO; color: TEXTO; border: 1px solid BORDE; border-radius: 4px; text-align: center; }
+        QProgressBar::chunk { background: #6a6a6a; }
         QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #5a5a5a; }
         QSlider::sub-page:horizontal { height: 4px; border-radius: 2px; background: TEXTO; }
         QSlider::handle:horizontal { width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; background: TEXTO; }
@@ -1523,9 +1530,12 @@ class ReproductorWidget(QWidget):
         version, datos = self.nueva
         self.p['pause'] = self.pausado = True
         self._pintar_todo()
-        if QMessageBox.question(self, NOMBRE, 'Hay una versi\u00f3n nueva (%d; tienes la %d).\n'
-                                '\u00bfInstalarla? El reproductor se cierra y vuelve a abrir.' % (version, VERSION)
-                                ) != QMessageBox.Yes:
+        caja = QMessageBox(QMessageBox.Question, NOMBRE, 'Hay una versi\u00f3n nueva (%d; tienes la %d).\n'
+                           '\u00bfInstalarla? El reproductor se cierra y vuelve a abrir.' % (version, VERSION), parent=self)
+        si = caja.addButton('S\u00ed', QMessageBox.YesRole)
+        caja.addButton('No', QMessageBox.NoRole)
+        caja.exec()
+        if caja.clickedButton() != si:
             return
         self.buscando = True
         self.avisar('Instalando la versi\u00f3n %d...' % version, 90000)
