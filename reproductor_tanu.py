@@ -1,11 +1,3 @@
-# Tanu reproductor de Video
-# Misma forma de usarse que el visor de fotos, con mpv por dentro (libmpv).
-# Los likes quedan en favoritas.txt dentro de cada carpeta, el mismo archivo del visor.
-# Nunca modifica los videos.
-#
-# Uso:  reproductor_tanu.py [video o carpeta]
-#       reproductor_tanu.py --registrar | --quitar | --probar   (lo usa el instalador)
-
 import base64
 import json
 import os
@@ -33,13 +25,13 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, Q
                                QToolButton, QVBoxLayout, QWidget)
 
 NOMBRE = 'Tanu reproductor de Video'
-VERSION = 8             # subirla en cada entrega: con esto el programa sabe si hay una nueva
+VERSION = 9
 URL_NUEVA = 'https://raw.githubusercontent.com/Ganonzord/natus/main/reproductor_tanu.py'
 ARCHIVO_LIKES = 'favoritas.txt'
 AQUI = os.path.dirname(os.path.abspath(__file__))
 POSICIONES = os.path.join(AQUI, 'posiciones.json')
 CARPETA_CAPTURAS = 'Capturas de video'
-VEL_ANIME = 1.2         # la que alterna la tecla E
+VEL_ANIME = 1.2
 IDIOMAS_AUDIO = 'jpn,ja,spa,es,eng,en'
 IDIOMAS_SUBS = 'spa,es,es-419,es-ES,eng,en'
 
@@ -47,7 +39,7 @@ EXT_FOTO = {'.nef', '.nrw', '.dng', '.cr2', '.cr3', '.arw', '.raf', '.orf', '.rw
             '.jfif', '.png', '.webp', '.bmp', '.gif', '.tif', '.tiff'}
 EXT_VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.webm', '.ts', '.wmv', '.mpg', '.mpeg', '.m2ts', '.mts',
              '.flv', '.3gp', '.ogv'}
-EXTS = EXT_FOTO | EXT_VIDEO     # para leer favoritas.txt igual que el visor
+EXTS = EXT_FOTO | EXT_VIDEO
 EXT_SUB = {'.ass', '.ssa', '.srt', '.vtt', '.sub', '.sup'}
 
 FONDO, BARRA, BORDE = '#1c1c1c', '#2b2b2b', '#3d3d3d'
@@ -55,7 +47,6 @@ TEXTO, SUAVE, ROJO = '#f2f2f2', '#b4b4b4', '#ff4d6d'
 
 
 def buscar_fuente():
-    """{'light', 'regular', 'bold'} -> (familia, peso), o {} para dejar la fuente de Windows."""
     caras = {}
     for cual, datos in ROBOTO.items():
         n = QFontDatabase.addApplicationFontFromData(QByteArray(zlib.decompress(base64.b64decode(datos))))
@@ -75,32 +66,29 @@ def extension(ruta):
 
 
 def orden_natural(nombre):
-    """DSC_9 antes que DSC_10, igual que el Explorador."""
     return [(0, int(p), '') if p.isdigit() else (1, 0, p.lower())
             for p in re.split(r'([0-9]+)', nombre) if p]
 
 
 def corto(x, decimales=1):
-    """2.80 -> 2,8   50.0 -> 50"""
     return (('%.' + str(decimales) + 'f') % x).rstrip('0').rstrip('.').replace('.', ',')
 
 
 def abrir_con(ruta, ventana):
-    """La ventana de Windows "Como quieres abrir este archivo?"."""
     import ctypes
     from ctypes import wintypes
 
     class Info(ctypes.Structure):
         _fields_ = [('archivo', wintypes.LPCWSTR), ('clase', wintypes.LPCWSTR), ('modo', ctypes.c_int)]
 
-    def pedir():    # en otro hilo, para que el visor no se congele mientras eliges
+    def pedir():
         ole = ctypes.WinDLL('ole32')
         ole.CoInitializeEx(None, 2)
         try:
             f = ctypes.WinDLL('shell32').SHOpenWithDialog
             f.argtypes, f.restype = [wintypes.HWND, ctypes.POINTER(Info)], ctypes.c_long
-            res = f(ventana, ctypes.byref(Info(ruta, None, 4))) & 0xffffffff    # 4 = abrir con lo elegido
-            if res not in (0, 1, 0x800704C7):       # 0x800704C7 = cancelaste
+            res = f(ventana, ctypes.byref(Info(ruta, None, 4))) & 0xffffffff
+            if res not in (0, 1, 0x800704C7):
                 subprocess.Popen('rundll32.exe shell32.dll,OpenAs_RunDLL ' + ruta)
         finally:
             ole.CoUninitialize()
@@ -109,18 +97,16 @@ def abrir_con(ruta, ventana):
 
 
 def archivo_para_compartir(ruta):
-    """Se llama en segundo plano: Windows no deja esperar en el hilo de la ventana."""
     from winrt.runtime import MTA, init_apartment
     from winrt.windows.storage import StorageFile
     try:
         init_apartment(MTA)
     except OSError:
-        pass        # este hilo ya estaba preparado
+        pass
     return StorageFile.get_file_from_path_async(ruta).get()
 
 
 def compartir_windows(archivo, titulo, ventana):
-    """El panel Compartir de Windows. Devuelve lo que hay que mantener vivo."""
     from winrt.windows.applicationmodel.datatransfer import interop
     gestor = interop.get_for_window(ventana)
 
@@ -135,13 +121,11 @@ def compartir_windows(archivo, titulo, ventana):
 
 
 def clave(nombre):
-    """Nombre sin extension conocida y sin importar mayusculas: une JPG y NEF."""
     base, ext = os.path.splitext(nombre.strip())
     return (base if ext.lower() in EXTS else nombre.strip()).lower()
 
 
 class Likes:
-    """favoritas.txt de una carpeta. Acepta tambien listas separadas por comas."""
 
     def __init__(self, carpeta):
         self.ruta = os.path.join(carpeta, ARCHIVO_LIKES)
@@ -174,8 +158,7 @@ class Likes:
         return clave(os.path.basename(ruta)) in self.nombres
 
     def alternar(self, ruta):
-        """Guarda al tiro. Devuelve True si quedo con like. Lanza OSError si no pudo."""
-        self.leer()     # respeta lo que se haya editado a mano
+        self.leer()
         previos = OrderedDict(self.nombres)
         c = clave(os.path.basename(ruta))
         puesto = c not in self.nombres
@@ -200,7 +183,7 @@ class Likes:
 
 class Copiador(QThread):
     avance = Signal(int, str)
-    listo = Signal(int, int, list)      # copiadas, ya estaban, errores
+    listo = Signal(int, int, list)
 
     def __init__(self, rutas, destino, padre):
         super().__init__(padre)
@@ -242,7 +225,6 @@ def por(v):
 
 
 class Posiciones:
-    """Donde quedaste en cada video. Guarda los ultimos 500."""
 
     def __init__(self, ruta=POSICIONES):
         self.ruta, self.d = ruta, {}
@@ -255,13 +237,12 @@ class Posiciones:
             pass
 
     def leer(self, ruta):
-        """(segundo, duracion)"""
         return tuple(self.d.get(os.path.normcase(ruta), (0, 0)))
 
     def poner(self, ruta, pos, dur):
         k = os.path.normcase(ruta)
         self.d.pop(k, None)
-        if pos > 10 and dur and dur - pos > min(60, dur * 0.05):      # si ya termino, parte de cero
+        if pos > 10 and dur and dur - pos > min(60, dur * 0.05):
             self.d[k] = [round(pos, 2), round(dur, 2)]
         while len(self.d) > 500:
             self.d.pop(next(iter(self.d)))
@@ -276,7 +257,6 @@ class Posiciones:
 
 
 def carpeta_fuente():
-    """Deja Roboto en archivos, porque los subtitulos los dibuja mpv y no Qt."""
     carpeta = os.path.join(AQUI, 'fuentes')
     try:
         os.makedirs(carpeta, exist_ok=True)
@@ -290,10 +270,7 @@ def carpeta_fuente():
     return carpeta
 
 
-# ---------------------------------------------------------------- actualizaciones
-
 def bajar_nueva():
-    """(version, contenido) de lo que esta publicado."""
     try:
         with urllib.request.urlopen(urllib.request.Request(URL_NUEVA, headers={'User-Agent': 'Tanu'}), timeout=20) as resp:
             datos = resp.read()
@@ -306,7 +283,6 @@ def bajar_nueva():
 
 
 def instalar_nueva(datos):
-    """Prueba la version nueva aparte y solo si abre reemplaza la actual. Deja copia de la anterior."""
     yo = os.path.abspath(__file__)
     nueva = os.path.join(AQUI, 'reproductor_tanu.nuevo.py')
     with open(nueva, 'wb') as f:
@@ -325,22 +301,17 @@ def instalar_nueva(datos):
             os.remove(nueva)
 
 
-# ---------------------------------------------------------------- mpv
-
 def cargar_mpv():
-    """libmpv-2.dll queda en la carpeta mpv, al lado de este archivo."""
     os.environ['PATH'] = os.path.join(AQUI, 'mpv') + os.pathsep + os.environ.get('PATH', '')
     import mpv
     return mpv
 
 
 def imagen_cruda(d):
-    """Lo que devuelve screenshot-raw, como QImage. Viene sin alfa, por eso pasa a RGB888."""
     return QImage(d['data'], d['w'], d['h'], d['stride'], QImage.Format_RGB32).convertToFormat(QImage.Format_RGB888)
 
 
 def enderezar(img, p):
-    """Los videos verticales traen un giro anotado. Segun el caso mpv ya lo aplico; si no, se aplica aqui."""
     def leer(n):
         try:
             return p._get_property('video-dec-params/' + n) or 0
@@ -353,7 +324,6 @@ def enderezar(img, p):
 
 
 def datos_de(p):
-    """Datos del video abierto en un mpv. Solo trae lo que hay."""
     def leer(n):
         try:
             return p._get_property(n)
@@ -373,8 +343,7 @@ def datos_de(p):
 
 
 class Extractor(QThread):
-    """Un mpv aparte, sin ventana ni sonido, que saca cuadros chicos para miniaturas y vista previa."""
-    miniatura = Signal(str, object, float)      # ruta, imagen o None, duracion
+    miniatura = Signal(str, object, float)
     vista = Signal(str, float, object)
 
     def __init__(self, padre, lado):
@@ -387,7 +356,7 @@ class Extractor(QThread):
     def pedir_mini(self, ruta):
         with self.hay:
             self.cola.pop(ruta, None)
-            self.cola[ruta] = 1         # la ultima pedida sale primero: es la que estas viendo
+            self.cola[ruta] = 1
             self.hay.notify()
 
     def pedir_vista(self, ruta, segundo):
@@ -401,7 +370,6 @@ class Extractor(QThread):
             self.pedido = None
 
     def liberar(self, espera=4000):
-        """Cierra el archivo que tenga abierto, para poder mandarlo a la Papelera."""
         if not self.isRunning():
             return
         self.suelto.clear()
@@ -491,7 +459,7 @@ class Extractor(QThread):
                     bien = self._abrir(p, mini, '10%')
                     img = self._cuadro(p) if bien else None
                     dur = (p._get_property('duration') or 0) if bien else 0
-                    self._parar(p)      # no deja el video tomado
+                    self._parar(p)
                     self.miniatura.emit(mini, img, float(dur))
             except Exception:
                 if mini:
@@ -501,7 +469,6 @@ class Extractor(QThread):
 
 
 class Pantalla(QOpenGLWidget):
-    """Donde mpv dibuja el video."""
     cuadro = Signal()
     evento = Signal(str, object)
     OBSERVADOS = ('time-pos', 'duration', 'pause', 'speed', 'volume', 'mute', 'eof-reached', 'track-list',
@@ -518,7 +485,7 @@ class Pantalla(QOpenGLWidget):
                         sub_auto='fuzzy', alang=IDIOMAS_AUDIO, slang=IDIOMAS_SUBS, sub_font_size=44, audio_fallback_to_null=True,
                         screenshot_format='png', screenshot_high_bit_depth=False)
         if fuente:
-            opciones['sub_font'] = fuente       # solo para subtitulos sin estilo propio, como .srt
+            opciones['sub_font'] = fuente
         self.p = self.mpv.MPV(**opciones)
         for nombre, valor in (('sub-fonts-dir', carpeta_fuente()), ('subs-fallback', 'yes'),
                               ('audio-client-name', NOMBRE)):
@@ -546,7 +513,7 @@ class Pantalla(QOpenGLWidget):
                 razon = e.data.reason
             except AttributeError:
                 razon = None
-            if razon == 4:      # MPV_END_FILE_REASON_ERROR
+            if razon == 4:
                 self._emitir('error', None)
 
     def _get(self, n):
@@ -608,9 +575,9 @@ class Pantalla(QOpenGLWidget):
 
 class Avisos(QObject):
     compartir = Signal(str, object, str)
-    captura = Signal(object, str)       # ruta o imagen, error
-    revisada = Signal(int, object, str, bool)   # version, contenido, error, pedida a mano
-    instalada = Signal(str)             # error
+    captura = Signal(object, str)
+    revisada = Signal(int, object, str, bool)
+    instalada = Signal(str)
 
 
 class Tarea(QRunnable):
@@ -622,9 +589,8 @@ class Tarea(QRunnable):
         try:
             self.funcion()
         except RuntimeError:
-            pass    # la ventana se cerro mientras cargaba
+            pass
 
-# ---------------------------------------------------------------- iconos
 
 TRAZOS = {
     'play': '<path d="M8.5 5.5v13l10.5-6.5z" fill="COLOR"/>',
@@ -670,7 +636,6 @@ def icono(nombre, color=TEXTO, apagado='#6a6a6a'):
 
 
 def imagen_app(lado):
-    """Icono del programa: el del visor, con un play."""
     img = QImage(lado, lado, QImage.Format_ARGB32)
     img.fill(Qt.transparent)
     p = QPainter(img)
@@ -683,8 +648,6 @@ def imagen_app(lado):
     p.end()
     return img
 
-
-# ---------------------------------------------------------------- miniaturas
 
 class ModeloMinis(QAbstractListModel):
     def __init__(self, visor):
@@ -778,7 +741,6 @@ class PintorMinis(QStyledItemDelegate):
 
 
 class TiraMinis(QListView):
-    """La rueda avanza la tira hacia el lado."""
 
     def wheelEvent(self, e):
         b = self.horizontalScrollBar()
@@ -787,7 +749,6 @@ class TiraMinis(QListView):
 
 
 class Recortado(QLabel):
-    """Texto de una linea que se corta con puntos si no cabe."""
 
     def __init__(self):
         super().__init__()
@@ -805,11 +766,10 @@ class Recortado(QLabel):
     def _cortar(self):
         self.setText(self.fontMetrics().elidedText(self.completo, Qt.ElideMiddle, self.width()))
 
-# ---------------------------------------------------------------- linea de tiempo
 
 class Riel(QWidget):
-    ir = Signal(float, bool)            # segundo, exacto
-    guia = Signal(object, int)          # segundo o None, x
+    ir = Signal(float, bool)
+    guia = Signal(object, int)
 
     def __init__(self):
         super().__init__()
@@ -827,7 +787,6 @@ class Riel(QWidget):
             self.update()
 
     def capitulos(self, caps):
-        """[(segundo, nombre)]"""
         self.caps = caps
         self.update()
 
@@ -891,7 +850,6 @@ class Riel(QWidget):
 
 
 class Previa(QWidget):
-    """El cuadrito que sale sobre la linea de tiempo."""
 
     def __init__(self, padre):
         super().__init__(padre)
@@ -925,7 +883,6 @@ class Previa(QWidget):
 
 
 class Volumen(QSlider):
-    """Salta directo a donde haces clic."""
 
     def __init__(self):
         super().__init__(Qt.Horizontal)
@@ -953,12 +910,10 @@ class Volumen(QSlider):
         e.ignore()
 
 
-# ---------------------------------------------------------------- reproductor
-
 class ReproductorWidget(QWidget):
     titulo = Signal(str)
-    pantalla_completa = Signal(object)      # True, False o None para alternar
-    mando = Signal(str)                     # 'min', 'max' o 'cerrar'
+    pantalla_completa = Signal(object)
+    mando = Signal(str)
 
     ESTILO = '''
         * { REGULAR }
@@ -1095,7 +1050,6 @@ class ReproductorWidget(QWidget):
         self._atajos()
         self._pintar_todo()
 
-    # ---- armado
 
     def _boton(self, nombre, ayuda, accion, lado=24):
         b = QToolButton()
@@ -1224,7 +1178,6 @@ class ReproductorWidget(QWidget):
                 a.activated.connect(accion)
         self.setFocusPolicy(Qt.StrongFocus)
 
-    # ---- carpeta
 
     def abrir(self, ruta):
         ruta = os.path.abspath(ruta)
@@ -1245,7 +1198,7 @@ class ReproductorWidget(QWidget):
         self.rutas = list(self.todas)
         self.modelo.poner(self.rutas)
         self.n = self.rutas.index(ruta) if ruta in self.rutas else (0 if self.rutas else -1)
-        self.mostrar(ruta != carpeta)       # si abres una carpeta, espera a que le des play
+        self.mostrar(ruta != carpeta)
 
     def _listar(self):
         try:
@@ -1263,7 +1216,6 @@ class ReproductorWidget(QWidget):
                 self.likes.ruta, self.likes.nombres = os.path.join(self.carpeta, ARCHIVO_LIKES), OrderedDict()
 
     def recargar(self):
-        """La carpeta cambio: videos nuevos, borrados, o favoritas.txt editado."""
         if not self.carpeta:
             return
         actual, antes = self.actual(), self.rutas
@@ -1274,7 +1226,7 @@ class ReproductorWidget(QWidget):
         else:
             self.rutas = list(self.todas)
         for r in [r for r, (img, _) in self.modelo.fotos.items() if img is None]:
-            del self.modelo.fotos[r]        # por si se estaba terminando de copiar
+            del self.modelo.fotos[r]
         if self.rutas != antes:
             self.modelo.poner(self.rutas)
             if actual in self.rutas:
@@ -1289,7 +1241,6 @@ class ReproductorWidget(QWidget):
     def actual(self):
         return self.rutas[self.n] if 0 <= self.n < len(self.rutas) else None
 
-    # ---- navegar
 
     def ir(self, n, tocar=None):
         if self.rutas and 0 <= n < len(self.rutas) and n != self.n:
@@ -1334,17 +1285,16 @@ class ReproductorWidget(QWidget):
             if a_disco:
                 self.posiciones.guardar()
 
-    # ---- lo que cuenta mpv
 
     def _evento(self, n, v):
         if n == 'cargado':
             if v and self.actual() and os.path.normcase(os.path.abspath(v)) == os.path.normcase(self.actual()):
                 self.cargado = True
-                if self.lienzo._get('pause') != self.pausado:   # mpv pausa solo al terminar el anterior
+                if self.lienzo._get('pause') != self.pausado:
                     self.p['pause'] = self.pausado
                 self.dur = float(self.lienzo._get('duration') or 0)
                 self._leer_info()
-                QTimer.singleShot(700, self._leer_info)     # ya decodifico el primer cuadro
+                QTimer.singleShot(700, self._leer_info)
                 self._pintar_todo()
         elif n == 'error':
             if self.actual():
@@ -1399,13 +1349,11 @@ class ReproductorWidget(QWidget):
             self._pintar_info()
 
     def _no_dormir(self):
-        """Mientras reproduce, Windows no apaga la pantalla."""
         if sys.platform == 'win32':
             import ctypes
             ctypes.windll.kernel32.SetThreadExecutionState(
                 0x80000000 | (0 if self.pausado or not self.actual() else 0x3))
 
-    # ---- reproducir
 
     def pausar(self):
         if not self.actual() or self.error:
@@ -1458,7 +1406,6 @@ class ReproductorWidget(QWidget):
             self.p['sub-visibility'] = si
             self.avisar('Subt\u00edtulos a la vista' if si else 'Sin subt\u00edtulos', 1300)
 
-    # ---- menus
 
     def _menu(self, boton, llenar):
         m = QMenu(self)
@@ -1557,7 +1504,7 @@ class ReproductorWidget(QWidget):
             return
         ventana, ruta = self.window(), self.actual()
         self._recordar()
-        ventana.servidor.close()        # si no, el nuevo le entrega el video a este y se cierra
+        ventana.servidor.close()
         subprocess.Popen([sys.executable, os.path.abspath(__file__)] + ([ruta] if ruta else []))
         ventana.close()
 
@@ -1606,7 +1553,7 @@ class ReproductorWidget(QWidget):
         self.p['sid' if sub else 'aid'] = t['id']
         if sub:
             self.p['sub-visibility'] = True
-        if t.get('lang'):       # y lo prefiere tambien en el proximo capitulo
+        if t.get('lang'):
             self.p['slang' if sub else 'alang'] = [t['lang']] + (IDIOMAS_SUBS if sub else IDIOMAS_AUDIO).split(',')
 
     def _menu_subs(self, m):
@@ -1646,7 +1593,6 @@ class ReproductorWidget(QWidget):
         self._opcion(m, 'Copiar este cuadro\tCtrl+C', self.copiar, activa=self.cargado)
         self._opcion(m, 'Guardar este cuadro como foto\tC', self.capturar, activa=self.cargado)
 
-    # ---- likes
 
     def alternar_like(self):
         ruta = self.actual()
@@ -1727,7 +1673,6 @@ class ReproductorWidget(QWidget):
     def abrir_txt(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(self.likes.ruta))
 
-    # ---- archivos
 
     def elegir(self):
         filtro = 'Videos (%s);;Todos los archivos (*)' % ' '.join('*' + e for e in sorted(EXT_VIDEO))
@@ -1796,7 +1741,6 @@ class ReproductorWidget(QWidget):
         self.avisar('No se pudo abrir el panel Compartir de Windows (%s). Prueba con Abrir con.' % error, 7000)
 
     def _pedir_cuadro(self, listo, *orden):
-        """La captura corre en segundo plano y no frena el video."""
         def llego(error, resultado):
             try:
                 self.avisos.captura.emit(None if error else listo(resultado), str(error) if error else '')
@@ -1821,7 +1765,7 @@ class ReproductorWidget(QWidget):
         ruta, i = os.path.join(carpeta, nombre + '.png'), 2
         while os.path.exists(ruta):
             ruta, i = os.path.join(carpeta, '%s (%d).png' % (nombre, i)), i + 1
-        self._pedir_cuadro(lambda _: ruta, 'screenshot-to-file', ruta, 'video')     # sin subtitulos
+        self._pedir_cuadro(lambda _: ruta, 'screenshot-to-file', ruta, 'video')
 
     def copiar(self):
         if self.cargado:
@@ -1842,7 +1786,7 @@ class ReproductorWidget(QWidget):
             return
         nombre, seguia, pos = os.path.basename(ruta), not self.pausado, self.pos
         self.cargado = False
-        self.p.command('stop')      # Windows no deja borrar un archivo abierto
+        self.p.command('stop')
         limite = time.monotonic() + 2
         while not self.lienzo._get('idle-active') and time.monotonic() < limite:
             time.sleep(0.01)
@@ -1859,11 +1803,10 @@ class ReproductorWidget(QWidget):
         self.todas = [r for r in self.todas if r != ruta]
         self.rutas = [r for r in self.rutas if r != ruta]
         self.modelo.poner(self.rutas)
-        self.n = min(self.n, len(self.rutas) - 1)       # queda el que seguia
+        self.n = min(self.n, len(self.rutas) - 1)
         self.mostrar(seguia)
         self.avisar(nombre + ' se envi\u00f3 a la Papelera.')
 
-    # ---- paneles y avisos
 
     def alternar_tira(self):
         self.tira.setVisible(self.tira.isHidden())
@@ -1904,7 +1847,7 @@ class ReproductorWidget(QWidget):
             self.previa.update()
 
     def _mirar_esquina(self, punto):
-        self.mandos.hide()      # en pantalla completa no hay botones
+        self.mandos.hide()
 
     def eventFilter(self, w, e):
         t = e.type()
@@ -1922,8 +1865,8 @@ class ReproductorWidget(QWidget):
                 self.pausar()
                 return True
             if t == QEvent.MouseButtonDblClick and e.button() == Qt.LeftButton:
-                self.pausar()       # deshace la pausa del primer clic
-                self.pantalla_completa.emit(None)      # como en VLC
+                self.pausar()
+                self.pantalla_completa.emit(None)
                 return True
             if t == QEvent.Wheel:
                 giro = e.angleDelta().y()
@@ -1962,14 +1905,13 @@ class ReproductorWidget(QWidget):
         self.aviso.move((self.lienzo.width() - self.aviso.width()) // 2,
                         self.lienzo.height() - self.aviso.height() - abajo)
 
-    # ---- pintar
 
     def _pintar_tiempo(self):
         a, b = tiempo(self.riel.pos if self.riel.mueve else self.pos), tiempo(self.dur)
         if (a, b) != (self.t1.text(), self.t2.text()):
             for t, x in ((self.t1, a), (self.t2, b)):
                 t.setText(x)
-                t.setMinimumWidth(t.fontMetrics().horizontalAdvance(re.sub('[0-9]', '0', b)))    # no baila
+                t.setMinimumWidth(t.fontMetrics().horizontalAdvance(re.sub('[0-9]', '0', b)))
             if self.tira.isVisible() and self.n >= 0:
                 self.tira.update(self.modelo.index(self.n))
         self.riel.poner(self.pos, self.dur)
@@ -2052,10 +1994,8 @@ class ReproductorWidget(QWidget):
         self._pintar_tiempo()
         self._no_dormir()
 
-    # ---- pantalla completa
 
     def poner_modo(self, grande, full):
-        """grande = maximizada o pantalla completa: la barra flota y se esconde."""
         cambia_full, self.full = full != self.full, full
         if grande != self.completa:
             self.poner_completa(grande)
@@ -2076,7 +2016,6 @@ class ReproductorWidget(QWidget):
         self._pintar_todo()
 
     def _acomodar_barra(self):
-        """En pantalla completa no hay barra ni botones; en ventana va fija abajo."""
         flota = self.completa
         caja = self.layout()
         caja.removeWidget(self.barra)
@@ -2098,7 +2037,7 @@ class ReproductorWidget(QWidget):
             self.lienzo.setCursor(Qt.ArrowCursor)
         else:
             self.previa.hide()
-        self.p['sub-pos'] = 86 if si and flota else 100     # los .srt suben para no quedar tapados
+        self.p['sub-pos'] = 86 if si and flota else 100
         self._ubicar_aviso()
 
     def _ubicar_barra(self):
@@ -2106,7 +2045,6 @@ class ReproductorWidget(QWidget):
         self.barra.setGeometry(0, self.height() - alto, self.width(), alto)
 
     def _mirar_mouse(self):
-        """En pantalla completa el puntero se esconde si el mouse esta quieto."""
         ahora = QCursor.pos()
         movio, self.mouse = ahora != self.mouse, ahora
         self.quieto = 0 if movio else self.quieto + 1
@@ -2120,7 +2058,6 @@ class ReproductorWidget(QWidget):
         if self.full:
             self.pantalla_completa.emit(False)
 
-    # ---- eventos
 
     def event(self, e):
         if e.type() == QEvent.WindowActivate and self.carpeta:
@@ -2175,10 +2112,10 @@ class Ventana(QMainWindow):
         self.resize(min(1180, libre.width() - 40), min(780, libre.height() - 60))
         if self.ajustes.value('ventana'):
             self.restoreGeometry(self.ajustes.value('ventana'))
-        if self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen):     # parte como ventana
+        if self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen):
             self.setWindowState(Qt.WindowNoState)
         g = self.geometry()
-        dentro = libre.adjusted(0, 30, 0, 0)        # que la barra de titulo quede a la vista
+        dentro = libre.adjusted(0, 30, 0, 0)
         if not self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen) and not dentro.contains(g):
             ancho, alto = min(g.width(), dentro.width()), min(g.height(), dentro.height())
             self.setGeometry(dentro.x() + (dentro.width() - ancho) // 2, dentro.y() + (dentro.height() - alto) // 2,
@@ -2196,7 +2133,6 @@ class Ventana(QMainWindow):
     def _completa(self, si):
         if si is None:
             si = not self.cubre
-        # un cambio a la vez: Windows se enreda si llegan dos seguidos
         if si == self.cubre or time.monotonic() - self.ultimo_cambio < .5:
             return
         self.ultimo_cambio = time.monotonic()
@@ -2208,8 +2144,6 @@ class Ventana(QMainWindow):
         QTimer.singleShot(0, self._sincronizar)
 
     def _cubrir(self, si):
-        """Pantalla completa propia: sin marco y un pixel mas alta que el monitor. Si calza justo, Windows
-        trata el OpenGL como pantalla exclusiva y la imagen se queda pegada."""
         import ctypes
         from ctypes import wintypes
 
@@ -2236,18 +2170,17 @@ class Ventana(QMainWindow):
             self.antes = lugar, estilo
             monitor = Monitor(largo=ctypes.sizeof(Monitor))
             u.GetMonitorInfoW(u.MonitorFromWindow(h, 2), ctypes.byref(monitor))
-            if estilo & 0x01000000:                 # estaba maximizada
+            if estilo & 0x01000000:
                 u.ShowWindow(h, 9)
-            # fuera la barra de titulo, el borde de estirar y la marca de maximizada
             u.SetWindowLongPtrW(h, -16, u.GetWindowLongPtrW(h, -16) & ~(0x00C00000 | 0x00040000 | 0x01000000))
             m = monitor.entero
             u.SetWindowPos(h, None, m.left, m.top, m.right - m.left, m.bottom - m.top + 1, 0x0220)
         else:
             lugar, estilo = self.antes
             u.SetWindowLongPtrW(h, -16, estilo & ~0x01000000)
-            lugar.mostrar = 1                       # salir siempre a ventana normal, no a maximizada
+            lugar.mostrar = 1
             u.SetWindowPlacement(h, ctypes.byref(lugar))
-            u.SetWindowPos(h, None, 0, 0, 0, 0, 0x0237)     # sin mover, solo rehacer el marco
+            u.SetWindowPos(h, None, 0, 0, 0, 0, 0x0237)
 
     def _mando(self, cual):
         if cual == 'cerrar':
@@ -2260,14 +2193,13 @@ class Ventana(QMainWindow):
     def _sincronizar(self):
         if self.isMinimized():
             return
-        if self.isMaximized() and not self.cubre:       # maximizar = pantalla completa
+        if self.isMaximized() and not self.cubre:
             self._completa(True)
             if not self.cubre:
                 QTimer.singleShot(600, self._sincronizar)
         self.rep.poner_modo(self.cubre, self.cubre)
 
     def recibir(self, ruta):
-        """Llego otro video desde el Explorador o desde el visor de fotos."""
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
         self.raise_()
@@ -2278,7 +2210,7 @@ class Ventana(QMainWindow):
     def changeEvent(self, e):
         super().changeEvent(e)
         if e.type() == QEvent.WindowStateChange:
-            QTimer.singleShot(0, self._sincronizar)     # despues, cuando Windows ya termino
+            QTimer.singleShot(0, self._sincronizar)
 
     def closeEvent(self, e):
         r = self.rep
@@ -2291,13 +2223,10 @@ class Ventana(QMainWindow):
         super().closeEvent(e)
 
 
-# ---------------------------------------------------------------- registro en Windows
-
 PROGID = 'ReproductorTanu.Video'
 
 
 def registrar():
-    """Lo agrega a "Abrir con", solo para este usuario, y deja la orden que usa el visor de fotos."""
     import ctypes
     import winreg
     ico = os.path.join(AQUI, 'reproductor.ico')
@@ -2361,13 +2290,10 @@ def quitar():
     ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)
 
 
-# ---------------------------------------------------------------- una sola ventana
-
 CANAL = 'TanuReproductor-' + re.sub(r'\W', '', os.environ.get('USERNAME') or os.environ.get('USER') or '')
 
 
 def entregar(ruta):
-    """Si ya hay un reproductor abierto, le pasa el video. Devuelve True si lo recibio."""
     s = QLocalSocket()
     s.connectToServer(CANAL)
     if not s.waitForConnected(400):
@@ -2377,7 +2303,7 @@ def entregar(ruta):
         ctypes.windll.user32.AllowSetForegroundWindow(-1)
     s.write(QByteArray((json.dumps(ruta) + '\n').encode()))
     s.waitForBytesWritten(1000)
-    bien = s.waitForReadyRead(3000)     # el otro responde cuando lo tomo
+    bien = s.waitForReadyRead(3000)
     s.disconnectFromServer()
     return bien
 
@@ -2404,8 +2330,6 @@ def escuchar(ventana):
         leer()
     servidor.newConnection.connect(llego)
     return servidor
-
-# ---------------------------------------------------------------- Roboto (licencia abierta OFL), comprimida
 
 
 ROBOTO = {
@@ -3034,7 +2958,6 @@ WDsUza6E7lOg19lqYhraTX9nt0uePl3y7GF5MtFrcJ/JSkjWU9f5KQQdQ2+ysmzoiSqWw8jw/9IgKJ2M
 
 
 def anotar_error(tipo, valor, pila):
-    """Con pythonw no hay consola: el error queda en error.txt."""
     texto = ''.join(traceback.format_exception(tipo, valor, pila))
     try:
         with open(os.path.join(AQUI, 'error.txt'), 'a', encoding='utf-8') as f:
@@ -3046,7 +2969,6 @@ def anotar_error(tipo, valor, pila):
 
 
 def probar(app):
-    """El instalador abre el reproductor un momento, para saber que funciona en este PC."""
     fallas = []
     sys.excepthook = lambda *e: (fallas.append(e), anotar_error(*e))
     v = Ventana()
